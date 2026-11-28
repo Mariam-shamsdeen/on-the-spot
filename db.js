@@ -5,9 +5,14 @@ const crypto = require('crypto');
 const connectionString = process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/onthespot';
 const useSSL = !!process.env.DATABASE_URL && !/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL);
 
+// Keep On the Spot's tables in their own schema, so they never mix with
+// other apps (like AB Delivery) that share the same database.
+const DB_SCHEMA = (process.env.DB_SCHEMA || 'onthespot').replace(/[^a-z0-9_]/gi, '');
+
 const pool = new Pool({
   connectionString,
   ssl: useSSL ? { rejectUnauthorized: false } : false,
+  options: `-c search_path=${DB_SCHEMA}`,
 });
 
 // ---------- password hashing (built-in crypto, no extra package) ----------
@@ -107,7 +112,6 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
-ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS customer_edited BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image BYTEA;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_mime TEXT;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_v INTEGER NOT NULL DEFAULT 0;
@@ -130,6 +134,7 @@ CREATE TABLE IF NOT EXISTS online_orders (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS customer_edited BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS order_files (
   id SERIAL PRIMARY KEY,
@@ -160,6 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_order_items_order ON online_order_items(order_id)
 `;
 
 async function init() {
+  await pool.query(`CREATE SCHEMA IF NOT EXISTS ${DB_SCHEMA}`);
   await pool.query(SCHEMA);
 
   // default settings
