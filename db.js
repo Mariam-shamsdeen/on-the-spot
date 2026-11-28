@@ -168,6 +168,9 @@ async function init() {
   await pool.query(`CREATE SCHEMA IF NOT EXISTS ${DB_SCHEMA}`);
   await pool.query(SCHEMA);
 
+  // one-time copy from the old database (only when OLD_DATABASE_URL is set on Render)
+  await require('./migrate').migrateFromOld(pool, DB_SCHEMA);
+
   // default settings
   const defaults = {
     shop_name: 'On the Spot',
